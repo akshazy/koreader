@@ -687,6 +687,8 @@ function Kindle:init()
         end
     end
 
+    self:setDocumentsHomeFolder()
+
     if self:hasDPad() then
         self.canKeyRepeat = yes
         self.key_repeat = ffi.new("unsigned int[?]", C.REP_CNT)
@@ -700,6 +702,24 @@ function Kindle:init()
     end
 
     Generic.init(self)
+end
+
+-- Open the file browser in the Kindle's books folder instead of the storage root.
+-- Done once: after that, the home folder and its lock are the user's own settings
+-- (File browser > Settings > Home folder settings), so changing or unsetting them sticks.
+local KINDLE_DOCUMENTS_DIR = "/mnt/us/documents"
+function Kindle:setDocumentsHomeFolder()
+    if G_reader_settings:isTrue("kindle_documents_home_applied") then return end
+    if lfs.attributes(KINDLE_DOCUMENTS_DIR, "mode") ~= "directory" then return end
+    if not G_reader_settings:has("home_dir") then
+        G_reader_settings:saveSetting("home_dir", KINDLE_DOCUMENTS_DIR)
+        -- Hide "../" in the home folder, so the file browser can't climb up to /mnt/us.
+        if not G_reader_settings:has("lock_home_folder") then
+            G_reader_settings:makeTrue("lock_home_folder")
+        end
+        logger.info("Kindle: home folder set to", KINDLE_DOCUMENTS_DIR)
+    end
+    G_reader_settings:makeTrue("kindle_documents_home_applied")
 end
 
 function Kindle:setDateTime(year, month, day, hour, min, sec)
