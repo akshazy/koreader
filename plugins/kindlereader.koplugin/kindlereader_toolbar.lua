@@ -69,6 +69,13 @@ function Toolbar:isNight()
 end
 
 function Toolbar:bookTitleAuthor()
+    if not self._title then
+        self._title, self._author = self:readTitleAuthor()
+    end
+    return self._title, self._author
+end
+
+function Toolbar:readTitleAuthor()
     local props = self.ui.doc_props or {}
     local title = props.display_title or props.title
     if not title or title == "" then
@@ -85,11 +92,15 @@ function Toolbar:bookTitleAuthor()
     return title, authors
 end
 
+--- Chapter of the page the toolbar was opened on (read once: TOC lookups are slow on big books)
 function Toolbar:currentChapter()
-    local ok, title = pcall(function()
-        return self.ui.toc and self.ui.toc:getTocTitleOfCurrentPage()
-    end)
-    return ok and title or ""
+    if not self._chapter then
+        local ok, title = pcall(function()
+            return self.ui.toc and self.ui.toc:getTocTitleOfCurrentPage()
+        end)
+        self._chapter = ok and title or ""
+    end
+    return self._chapter
 end
 
 -- --------------------------------------------------------------- painting
@@ -457,13 +468,13 @@ end
 
 -- ------------------------------------------------------------------ events
 
-function Toolbar:refresh()
+function Toolbar:refresh(mode)
     if self.closed then return end
-    UIManager:setDirty(self, "ui", Geom:new{ x = 0, y = 0, w = self.W, h = math.max(self.bottom or 0, self:px(260)) })
+    UIManager:setDirty(self, mode or "ui", Geom:new{ x = 0, y = 0, w = self.W, h = math.max(self.bottom or 0, self:px(260)) })
 end
 
 function Toolbar:onShow()
-    self:refresh()
+    self:refresh("flashui")
     return true
 end
 

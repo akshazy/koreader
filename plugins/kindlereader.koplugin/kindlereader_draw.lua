@@ -209,9 +209,11 @@ function M:paintStatusBar(bb, y0, h)
         self:text(bb, label, { face = face, color = C.white, x = right, y = y0, box_h = h })
         right = right - self:px(18)
     end
+    -- NetworkMgr keeps the Wi-Fi state up to date on network events: read that
+    -- instead of asking the system again on every paint
     local NetworkMgr = require("ui/network/manager")
-    if NetworkMgr.isWifiOn and NetworkMgr:isWifiOn() then
-        local connected = NetworkMgr.isConnected and NetworkMgr:isConnected()
+    if NetworkMgr.is_wifi_on then
+        local connected = NetworkMgr.is_connected
         local icon = self:icon(connected and "wifi" or "wifi_off", 25, 20)
         local isz = icon:getSize()
         icon:paintTo(bb, right - isz.w, y0 + math.floor((h - isz.h) / 2))

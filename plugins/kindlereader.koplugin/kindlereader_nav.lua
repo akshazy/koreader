@@ -3,7 +3,7 @@ Reader page navigator, drawn to match the greyscale mockup.
 
 Opens when you swipe up from the bottom of the page (or tap the bottom of the page).
 
-  preview card : a thumbnail of the page, "Page 35 of 845", the chapter,
+  preview card : a small drawn page, "Page 35 of 845", the chapter,
                  < and > to turn one page, and an X (top right) that closes
                  the card and the bar together
   bottom bar   : chapter and progress, a slider to jump to any page (chapter
@@ -59,8 +59,10 @@ function Navigator:init()
     self.page_count = self.ui.document:getPageCount()
     self.orig_page = self.ui:getCurrentPage()
     self.preview_page = nil -- set while the slider is being dragged
-    self.thumbs = {} -- page -> tile
-    self.ticks = self:chapterTicks()
+    -- Kept light for the Paperwhite's 256 MB: no real page thumbnail (that
+    -- forks KOReader and renders the page again), and TOC lookups are cached.
+    self.chapter_cache = {}
+    self.ticks = nil -- chapter ticks, read on first paint
 
     self.ges_events = {
         Tap = { GestureRange:new{ ges = "tap", range = self.dimen } },
@@ -91,8 +93,13 @@ function Navigator:shownPage()
 end
 
 function Navigator:chapterTitle(page)
-    local ok, title = pcall(function() return self.ui.toc:getTocTitleByPage(page) end)
-    return ok and title or ""
+    local title = self.chapter_cache[page]
+    if title == nil then
+        local ok, res = pcall(function() return self.ui.toc:getTocTitleByPage(page) end)
+        title = ok and res or ""
+        self.chapter_cache[page] = title
+    end
+    return title
 end
 
 function Navigator:chapterTicks()
@@ -184,54 +191,27 @@ function Navigator:paintCard(bb)
     self:addHit(xx - self:px(10), xy - self:px(10), s + self:px(20), s + self:px(20), function() self:close() end)
 end
 
+--- A small drawn page: the chapter title over grey text lines (no real render, no extra memory)
 function Navigator:paintThumb(bb, page, x, y, w, h)
-    local line = self:lw(2)
     bb:paintRect(x, y, w, h, C.white)
-    local tile = self.thumbs[page]
-    if tile and tile.bb then
-        local tw, th = tile.bb:getWidth(), tile.bb:getHeight()
-        local ox, oy = x + math.floor((w - tw) / 2), y + math.floor((h - th) / 2)
-        bb:blitFrom(tile.bb, ox, oy, 0, 0, math.min(tw, w), math.min(th, h))
-    else
-        -- placeholder until the thumbnail is ready (or while dragging): chapter title over grey lines
-        local inner = x + self:px(14)
-        local iw = w - 2 * self:px(14)
-        local chapter = self:chapterTitle(page)
-        local yy = y + self:px(16)
-        if chapter ~= "" then
-            self:text(bb, chapter, { face = self:face(Draw.SERIF_BOLD, 13), color = C.ink, x = x, y = yy,
-                box_w = w, align = "center", max_width = iw })
-            yy = yy + self:px(30)
-        end
-        local widths = { 100, 100, 94, 100, 100, 88, 100, 100, 97, 100, 62, 100, 100, 91, 100, 100, 80 }
-        for _, pct in ipairs(widths) do
-            if yy + self:px(4) > y + h - self:px(14) then break end
-            bb:paintRect(inner, yy, math.floor(iw * pct / 100), self:px(4), C.cbb)
-            yy = yy + self:px(10)
-        end
-        if not self.preview_page then
-            self:requestThumb(page)
-        end
+    local inner = x + self:px(14)
+    local iw = w - 2 * self:px(14)
+    local yy = y + self:px(16)
+    local chapter = self:chapterTitle(page)
+    if chapter ~= "" then
+        self:text(bb, chapter, { face = self:face(Draw.SERIF_BOLD, 13), color = C.ink, x = x, y = yy,
+            box_w = w, align = "center", max_width = iw })
+        yy = yy + self:px(30)
     end
-    bb:paintBorder(x, y, w, h, line, C.c55)
-end
-
-function Navigator:requestThumb(page)
-    local thumbnail = self.ui.thumbnail
-    if not thumbnail or self.thumb_requested == page then return end
-    self.thumb_requested = page
-    local ok = pcall(function()
-        thumbnail:getPageThumbnail(page, self.L.thumb_w - 2 * self:lw(2), self.L.thumb_h - 2 * self:lw(2),
-            "kindlereader_nav", function(tile)
-                if self.closed or not tile then return end
-                self.thumbs[page] = tile
-                if self:shownPage() == page then
-                    -- may be called while we are painting (cached tile): repaint on the next tick
-                    UIManager:nextTick(function() self:refreshCard("ui") end)
-                end
-            end)
-    end)
-    if not ok then self.thumb_requested = nil end
+    -- vary the line pattern with the page so turning pages shows a change
+    local widths = { 100, 100, 94, 100, 100, 88, 100, 100, 97, 100, 62, 100, 100, 91, 100, 100, 80 }
+    local i = page % #widths
+    while yy + self:px(4) <= y + h - self:px(14) do
+        i = i % #widths + 1
+        bb:paintRect(inner, yy, math.floor(iw * widths[i] / 100), self:px(4), C.cbb)
+        yy = yy + self:px(10)
+    end
+    bb:paintBorder(x, y, w, h, self:lw(2), C.c55)
 end
 
 function Navigator:paintPanel(bb)
@@ -265,6 +245,7 @@ function Navigator:paintPanel(bb)
     bb:paintBorder(L.track_x, ty, L.track_w, L.track_h, self:lw(2), C.black)
     local tick_y = ty + L.track_h + self:px(6)
     -- chapter ticks, thinned out so they stay apart
+    if not self.ticks then self.ticks = self:chapterTicks() end
     local last_tx = -math.huge
     local min_gap = self:px(10)
     for _, tp in ipairs(self.ticks) do
@@ -334,13 +315,19 @@ end
 
 function Navigator:chapterPage(dir)
     local cur = self:currentPage()
+    local key = cur .. ":" .. dir
+    self.chapter_page_cache = self.chapter_page_cache or {}
+    local cached = self.chapter_page_cache[key]
+    if cached ~= nil then return cached or nil end
     local ok, page = pcall(function()
         if dir < 0 then return self.ui.toc:getPreviousChapter(cur) end
         return self.ui.toc:getNextChapter(cur)
     end)
-    if ok and type(page) == "number" and page >= 1 and page <= self.page_count and page ~= cur then
-        return page
+    if not (ok and type(page) == "number" and page >= 1 and page <= self.page_count and page ~= cur) then
+        page = false
     end
+    self.chapter_page_cache[key] = page
+    return page or nil
 end
 
 function Navigator:goToChapter(dir)
@@ -382,7 +369,7 @@ function Navigator:refreshDrag()
 end
 
 function Navigator:onShow()
-    self:refresh("ui")
+    self:refresh("flashui")
     return true
 end
 
@@ -491,10 +478,8 @@ Navigator.onPosUpdate = Navigator.onPageUpdate
 
 function Navigator:onCloseWidget()
     self.closed = true
-    if self.ui.thumbnail and self.ui.thumbnail.cancelPageThumbnailRequests then
-        pcall(function() self.ui.thumbnail:cancelPageThumbnailRequests("kindlereader_nav") end)
-    end
-    self.thumbs = {}
+    self.chapter_cache = {}
+    self.chapter_page_cache = {}
     self:freeIcons()
     if self.plugin and self.plugin.navigator == self then self.plugin.navigator = nil end
 end
