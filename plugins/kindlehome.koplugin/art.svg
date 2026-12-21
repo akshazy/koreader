@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="758" height="300" viewBox="0 0 758 300">
+  <!-- Original greyscale artwork for the Kindle home screen: a lake at dusk with a reader in a rowing boat. -->
+  <circle cx="575" cy="112" r="34" fill="#e4e4e4"/>
+  <circle cx="575" cy="112" r="23" fill="#d2d2d2"/>
+  <path d="M0 178 L70 128 L120 150 L205 88 L262 122 L318 96 L392 150 L468 104 L540 146 L612 98 L690 140 L758 112 L758 214 L0 214 Z" fill="#d6d6d6"/>
+  <path d="M205 88 L222 100 L212 104 L230 116 L214 112 Z M468 104 L482 114 L474 117 L489 128 Z M612 98 L628 110 L618 112 L636 124 Z" fill="#f2f2f2"/>
+  <path d="M0 200 L60 168 L118 190 L190 150 L250 186 L330 160 L410 194 L480 166 L548 192 L620 158 L700 188 L758 170 L758 222 L0 222 Z" fill="#9b9b9b"/>
+  <rect x="0" y="218" width="758" height="82" fill="#e8e8e8"/>
+  <path d="M0 218 L758 218 L758 226 L0 226 Z" fill="#7a7a7a"/>
+  <g stroke="#aaaaaa" stroke-width="2" stroke-linecap="round" fill="none">
+    <path d="M40 240 h70 M150 252 h110 M330 236 h60 M430 248 h90 M70 266 h80 M560 238 h50 M200 274 h60"/>
+  </g>
+  <g fill="#111111">
+    <path d="M640 222 L660 150 L680 222 Z"/>
+    <path d="M646 196 L660 132 L674 196 Z"/>
+    <path d="M651 168 L660 118 L669 168 Z"/>
+    <path d="M676 222 L700 132 L724 222 Z"/>
+    <path d="M683 190 L700 110 L717 190 Z"/>
+    <path d="M689 160 L700 96 L711 160 Z"/>
+    <path d="M716 222 L738 158 L758 222 Z"/>
+    <path d="M722 194 L738 140 L754 194 Z"/>
+    <path d="M612 222 L628 172 L644 222 Z"/>
+    <path d="M618 198 L628 158 L638 198 Z"/>
+  </g>
+  <g fill="#111111">
+    <path d="M318 238 L432 238 L418 254 Q375 260 332 254 Z"/>
+    <path d="M350 238 L352 222 Q356 212 364 214 L372 222 L376 238 Z"/>
+    <circle cx="362" cy="205" r="7"/>
+    <path d="M376 222 L392 214 L394 218 L378 228 Z"/>
+    <path d="M300 230 L340 246" stroke="#111111" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <path d="M378 212 L392 206 L396 216 L382 222 Z" fill="#ffffff" stroke="#111111" stroke-width="1.5"/>
+  <path d="M330 262 Q375 268 420 262" stroke="#888888" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <g stroke="#555555" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M450 112 l8 6 l8 -6"/>
+    <path d="M478 128 l6 4 l6 -4"/>
+    <path d="M428 134 l6 4 l6 -4"/>
+  </g>
+  <path d="M0 300 L0 282 C120 270 240 290 380 284 C520 278 620 292 758 276 L758 300 Z" fill="#1a1a1a"/>
+</svg>
