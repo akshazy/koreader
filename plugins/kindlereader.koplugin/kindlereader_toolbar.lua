@@ -345,19 +345,35 @@ function Toolbar:onPanelButton(b)
         -- the document re-renders below; repaint the panel with the new values after it
         UIManager:nextTick(function() self:refresh() end)
     else
+        -- close first, then act once this tap is fully handled, so the
+        -- next screen (dialog, KOReader panel, navigator) opens on its own
         self:close()
-        b.cb()
+        UIManager:nextTick(b.cb)
     end
 end
 
+--- Bottom edge of the toolbar, with the open panel if any (same sums as paintTo)
+function Toolbar:expectedBottom()
+    local L = self.L
+    local bottom = L.status_h + L.icons_h + L.reading_h + L.title_h
+    if self.panel then
+        bottom = bottom + #self:panelRows() * L.row_h + self:px(10)
+    end
+    return bottom
+end
+
 function Toolbar:togglePanel(name)
-    local old_bottom = self.bottom
+    local old_bottom = self.bottom or self:expectedBottom()
     self.panel = (self.panel ~= name) and name or nil
-    if not self.panel and old_bottom then
-        -- panel closed: the page below has to show again where it was
-        UIManager:setDirty(self.ui, "ui", Geom:new{ x = 0, y = 0, w = self.W, h = old_bottom })
+    local new_bottom = self:expectedBottom()
+    -- Refresh down to the lower of the old and the new edge, so a taller
+    -- panel shows whole and a shorter one leaves nothing of the old behind
+    local region = Geom:new{ x = 0, y = 0, w = self.W, h = math.max(old_bottom, new_bottom) }
+    if new_bottom < old_bottom then
+        -- the page below has to show again where the old panel was
+        UIManager:setDirty(self.ui, "ui", region)
     else
-        self:refresh()
+        UIManager:setDirty(self, "ui", region)
     end
 end
 
@@ -470,7 +486,8 @@ end
 
 function Toolbar:refresh(mode)
     if self.closed then return end
-    UIManager:setDirty(self, mode or "ui", Geom:new{ x = 0, y = 0, w = self.W, h = math.max(self.bottom or 0, self:px(260)) })
+    UIManager:setDirty(self, mode or "ui", Geom:new{ x = 0, y = 0, w = self.W,
+        h = math.max(self.bottom or 0, self:expectedBottom()) })
 end
 
 function Toolbar:onShow()
