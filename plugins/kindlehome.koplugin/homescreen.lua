@@ -260,50 +260,61 @@ end
 function HomeScreen:computeLayout()
     local px = function(v) return self:px(v) end
     local L = {}
-    -- Bands, in Paperwhite 1 pixels. Sized for finger taps and E Ink legibility.
+    -- Bands, in Paperwhite 1 pixels, matched to the stock Kindle home screen.
     L.status_h = px(44)
     L.toolbar_y = L.status_h
     L.toolbar_h = px(78)
     L.tabs_y = L.toolbar_y + L.toolbar_h
-    L.tabs_h = px(62)
+    L.tabs_h = px(60)
     L.sort_y = L.tabs_y + L.tabs_h
-    L.sort_h = px(70)
+    L.sort_h = px(62)
     L.content_y = L.sort_y + L.sort_h
-    L.pager_h = px(64)
-    L.pager_y = self.H - L.pager_h
     L.pad = px(22)
+    -- No bottom bar: the page number ("1/2") sits right under the last row.
+    L.pagenum_h = px(40)
+    L.bottom = self.H - px(6)
+    L.pager_y = L.bottom -- bottom of the content area (used by the empty message)
 
     if self.view == "list" then
         L.list_y = L.content_y + self:lw(2)
         L.row_h = px(114)
-        local rows = math.floor((L.pager_y - L.list_y) / L.row_h)
+        local rows = math.floor((L.bottom - L.pagenum_h - L.list_y) / L.row_h)
         self.per_page = math.max(1, rows)
     else
+        -- Stock Kindle cover size: 3 across, about 215 x 325 on the Paperwhite.
         local y = L.content_y
-        self.show_card = self.continue_book ~= nil and not self.showing_collections
-            and not self.collection and (self.tab == "all" or self.tab == self.continue_book.category)
-        if self.show_card then
-            L.card_y = y + px(8)
-            L.card_h = px(150)
-            y = L.card_y + L.card_h
-        end
-        L.heading_y = y + px(12)
-        L.heading_h = px(36)
-        L.grid_y = L.heading_y + L.heading_h + px(8)
-        L.cols = 4
-        L.col_gap = px(18)
-        L.row_gap = px(12)
-        L.cell_w = math.floor((self.W - 2 * L.pad - (L.cols - 1) * L.col_gap) / L.cols)
+        L.cols = 3
+        L.col_gap = px(28)
+        L.row_gap = px(14)
         L.below_h = px(6) + px(22)
-        local avail = L.pager_y - px(6) - L.grid_y
-        -- as many rows as fit at full cell width, but at least 2 (covers shrink to fit)
-        local full_w = L.cell_w
-        local full_h = math.floor(full_w * 230 / 158 + 0.5)
-        local rows = math.floor((avail + L.row_gap) / (full_h + L.below_h + L.row_gap))
-        rows = math.max(rows, (self.H > self.W) and 2 or 1)
-        local max_h = math.floor((avail + L.row_gap) / rows) - L.below_h - L.row_gap
-        L.cover_h = math.max(px(40), math.min(full_h, max_h))
-        L.cover_w = math.min(full_w, math.floor(L.cover_h * 158 / 230 + 0.5))
+        L.cell_w = math.floor((self.W - 2 * L.pad - (L.cols - 1) * L.col_gap) / L.cols)
+        local want_w = math.min(px(215), L.cell_w)
+        local want_h = math.floor(want_w * 325 / 215 + 0.5)
+        local row_h = want_h + L.below_h + L.row_gap
+        local function rowsFit(top)
+            return math.floor((L.bottom - L.pagenum_h - top + L.row_gap) / row_h)
+        end
+        -- The Continue reading card is shown only when it still leaves room for 2 rows of covers.
+        self.show_card = false
+        if self.continue_book ~= nil and not self.showing_collections and not self.collection
+                and (self.tab == "all" or self.tab == self.continue_book.category) then
+            local card_bottom = y + px(8) + px(150) + px(6)
+            if rowsFit(card_bottom) >= 2 then
+                self.show_card = true
+                L.card_y = y + px(8)
+                L.card_h = px(150)
+                y = L.card_y + L.card_h + px(6)
+            end
+        end
+        L.grid_y = y + px(10)
+        local rows = rowsFit(L.grid_y)
+        if rows < 1 then
+            -- not enough room (landscape): shrink the covers to fit one row
+            rows = 1
+            want_h = math.max(px(60), L.bottom - L.pagenum_h - L.grid_y - L.below_h)
+            want_w = math.min(L.cell_w, math.floor(want_h * 215 / 325))
+        end
+        L.cover_w, L.cover_h = want_w, want_h
         L.rows = rows
         self.per_page = L.cols * rows
     end
@@ -326,10 +337,9 @@ function HomeScreen:paintTo(bb, x, y)
         self:paintList(bb)
     else
         if self.show_card then self:paintCard(bb) end
-        self:paintHeading(bb)
         self:paintGrid(bb)
     end
-    self:paintPager(bb)
+    self:paintPageNumber(bb)
     -- extract missing covers after this paint
     if next(self.need_covers) then
         UIManager:nextTick(function() self:extractCovers() end)
@@ -428,36 +438,35 @@ function HomeScreen:paintToolbar(bb)
 end
 
 function HomeScreen:paintTabs(bb)
+    -- Stock Kindle style: large black text, the current one in bold, "|" between
     local L = self.L
     local y0, h = L.tabs_y, L.tabs_h
-    local pad = self:px(8)
-    local bpad = self:px(10)
-    local face_on, face_off = self:face(SANS_BOLD, 20), self:face(SANS, 20)
+    local pad = self:px(18)
+    local face_on, face_off = self:face(SANS_BOLD, 24), self:face(SANS, 24)
     local widths, total = {}, 0
     for i, t in ipairs(TABS) do
-        -- measure in bold so the row does not jump when the active tab changes
-        local tw = self:measure(t.label, face_on)
-        widths[i] = tw + 2 * bpad
+        -- measure in bold so the row does not jump when the current tab changes
+        widths[i] = self:measure(t.label, face_on)
         total = total + widths[i]
     end
-    local gap = math.max(0, (self.W - 2 * pad - total) / (#TABS - 1))
+    local gap = math.max(self:px(12), (self.W - 2 * pad - total) / (#TABS - 1))
     local x = pad
     for i, t in ipairs(TABS) do
         local active = t.id == self.tab
         local bx = math.floor(x)
         self:text(bb, t.label, {
-            face = active and face_on or face_off, color = active and C.black or C.c33,
-            x = bx, y = y0, box_w = widths[i], box_h = h - self:px(4), align = "center",
+            face = active and face_on or face_off, color = C.black,
+            x = bx, y = y0, box_w = widths[i], box_h = h, align = "center",
+            max_width = widths[i],
         })
-        if active then
-            bb:paintRect(bx, y0 + h - self:px(6), widths[i], self:px(6), C.black)
+        if i < #TABS then
+            self:text(bb, "|", { face = face_off, color = C.c55, x = math.floor(x + widths[i]), y = y0,
+                box_w = math.floor(gap), box_h = h, align = "center" })
         end
         -- tap area spreads into the gaps so the whole row is touchable
-        local hx = math.floor(bx - gap / 2)
-        self:addHit(hx, y0, math.floor(widths[i] + gap), h, function() self:setTab(t.id) end)
+        self:addHit(math.floor(bx - gap / 2), y0, math.floor(widths[i] + gap), h, function() self:setTab(t.id) end)
         x = x + widths[i] + gap
     end
-    bb:paintRect(0, y0 + h - self:lw(2), self.W, self:lw(2), C.c88)
 end
 
 function HomeScreen:paintSortRow(bb)
@@ -466,7 +475,7 @@ function HomeScreen:paintSortRow(bb)
     local x = L.pad
     local chip_face = self:face(SANS_BOLD, 17)
     local line = self:lw(2)
-    local chip_h = self:px(48)
+    local chip_h = self:px(46)
     local chip_y = y0 + math.floor((h - chip_h) / 2)
     -- cover / list toggle on the right
     local btn_w = self:px(56)
@@ -672,36 +681,6 @@ function HomeScreen:relativeDate(t)
     return string.format(_("Last read %s"), os.date("%d %b", t))
 end
 
-function HomeScreen:paintHeading(bb)
-    local L = self.L
-    local f_head, f_count = self:face(SERIF_BOLD, 26), self:face(SANS_BOLD, 16)
-    local probe = TextWidget:new{ text = "Hg", face = f_head, padding = 0 }
-    local bl = L.heading_y + probe:getBaseline()
-    local head_h = probe:getSize().h
-    probe:free()
-    local title, count
-    if self.showing_collections then
-        title = _("Collections")
-        count = #self.items == 1 and _("1 collection") or string.format(_("%d collections"), #self.items)
-    elseif self.collection then
-        title = "‹ " .. self.collection.name
-    else
-        title = _("Your library")
-    end
-    count = count or (#self.items == 1 and _("1 item") or string.format(_("%d items"), #self.items))
-    local cw = self:measure(count, f_count)
-    self:text(bb, title, { face = f_head, color = C.ink, x = L.pad, bl = bl, max_width = self.W - 2 * L.pad - cw - self:px(16) })
-    self:text(bb, count, { face = f_count, color = C.c33, x = self.W - L.pad - cw, bl = bl })
-    if self.collection then
-        self:addHit(0, L.heading_y - self:px(8), self.W / 2, head_h + self:px(16), function()
-            self.collection = nil
-            self.page = 1
-            self:applyFilter()
-            self:refresh("ui")
-        end)
-    end
-end
-
 function HomeScreen:pageItems()
     local first = (self.page - 1) * self.per_page + 1
     local last = math.min(#self.items, first + self.per_page - 1)
@@ -832,34 +811,50 @@ function HomeScreen:paintEmpty(bb)
     tb:free()
 end
 
-function HomeScreen:paintPager(bb)
+--- Page number under the last row, right-aligned like the stock Kindle ("1/3").
+--- Swipe left/right (or the page keys) to change page; tapping the number goes to the next page.
+function HomeScreen:paintPageNumber(bb)
     local L = self.L
-    local y0, h = L.pager_y, L.pager_h
-    bb:paintRect(0, y0, self.W, self:lw(2), C.c88)
-    local face = self:face(SANS_BOLD, 20)
-    local label = string.format("%d / %d", self.page, self.pages)
+    local y
+    local count = #self:pageItems()
+    if #self.items == 0 then
+        y = L.bottom - L.pagenum_h
+    elseif self.view == "list" then
+        y = L.list_y + count * L.row_h + self:px(4)
+    else
+        local rows_used = math.max(1, math.ceil(count / L.cols))
+        y = L.grid_y + rows_used * (L.cover_h + L.below_h) + (rows_used - 1) * L.row_gap + self:px(4)
+    end
+    local h = L.pagenum_h
+    local face = self:face(SANS, 22)
+    local label = string.format("%d/%d", self.page, self.pages)
     local tw = self:measure(label, face)
-    local btn = self:px(64)
-    local gap = self:px(30)
-    local total = btn + gap + tw + gap + btn
-    local x = math.floor((self.W - total) / 2)
-    local isz = self:px(30)
-    local can_prev, can_next = self.page > 1, self.page < self.pages
-    local pi = self:icon(can_prev and "prev" or "prev_off", 30)
-    pi:paintTo(bb, x + math.floor((btn - isz) / 2), y0 + math.floor((h - isz) / 2))
-    self:addHit(0, y0, x + btn + math.floor(gap / 2), h, function() self:prevPage() end)
-    x = x + btn + gap
-    self:text(bb, label, { face = face, color = C.ink, x = x, y = y0, box_h = h })
-    x = x + tw + gap
-    local ni = self:icon(can_next and "next" or "next_off", 30)
-    ni:paintTo(bb, x + math.floor((btn - isz) / 2), y0 + math.floor((h - isz) / 2))
-    self:addHit(x - math.floor(gap / 2), y0, self.W - x + math.floor(gap / 2), h, function() self:nextPage() end)
+    self:text(bb, label, { face = face, color = C.black, x = self.W - L.pad - tw, y = y, box_h = h })
+    self:addHit(self.W - L.pad - tw - self:px(40), y, tw + L.pad + self:px(40), h, function()
+        if self.page < self.pages then self:nextPage() elseif self.pages > 1 then
+            self.page = 1
+            self:freeCovers()
+            self:refresh("flashui")
+        end
+    end)
+    -- inside a collection: "‹ Name" on the same line takes you back to the list of collections
+    if self.collection then
+        local f = self:face(SANS_BOLD, 22)
+        self:text(bb, "‹ " .. self.collection.name, { face = f, color = C.black, x = L.pad, y = y, box_h = h,
+            max_width = self.W - 2 * L.pad - tw - self:px(60) })
+        self:addHit(0, y, math.floor(self.W / 2), h, function()
+            self.collection = nil
+            self.page = 1
+            self:applyFilter()
+            self:refresh("ui")
+        end)
+    end
 end
 
 -- ----------------------------------------------------------------- covers
 
 function HomeScreen:coverSpecs()
-    return { max_cover_w = self:px(158), max_cover_h = self:px(230) }
+    return { max_cover_w = self:px(215), max_cover_h = self:px(325) }
 end
 
 function HomeScreen:getCoverImage(book, w, h)
