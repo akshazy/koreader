@@ -249,15 +249,39 @@ function HomeScreen:applyFilter()
         Library.sort(items, self.sort_by, self.collections)
     end
     self.items = items
-    self:computeLayout()
-    self.pages = math.max(1, math.ceil(#items / self.per_page))
+    -- Page 1 of the cover view holds fewer covers (card, "Discover" text, artwork)
+    local _l1, first_count = self:computeLayout(1)
+    local _l2, rest_count = self:computeLayout(2)
+    self.first_count, self.rest_count = first_count, rest_count
+    if #items <= first_count then
+        self.pages = 1
+    else
+        self.pages = 1 + math.ceil((#items - first_count) / rest_count)
+    end
     if self.page > self.pages then self.page = self.pages end
     if self.page < 1 then self.page = 1 end
+    self:updateLayout()
+end
+
+function HomeScreen:updateLayout()
+    self.L, self.per_page = self:computeLayout(self.page)
+end
+
+--- Index of the first item on a page
+function HomeScreen:pageStart(page)
+    if page <= 1 then return 1 end
+    return self.first_count + (page - 2) * self.rest_count + 1
+end
+
+--- Page that shows the item at index i
+function HomeScreen:pageOf(i)
+    if i <= self.first_count then return 1 end
+    return 2 + math.floor((i - self.first_count - 1) / self.rest_count)
 end
 
 -- ----------------------------------------------------------------- layout
 
-function HomeScreen:computeLayout()
+function HomeScreen:computeLayout(page)
     local px = function(v) return self:px(v) end
     local L = {}
     -- Bands, in Paperwhite 1 pixels, matched to the stock Kindle home screen.
@@ -279,37 +303,46 @@ function HomeScreen:computeLayout()
         L.list_y = L.content_y + self:lw(2)
         L.row_h = px(114)
         local rows = math.floor((L.bottom - L.pagenum_h - L.list_y) / L.row_h)
-        self.per_page = math.max(1, rows)
+        return L, math.max(1, rows)
     else
-        -- Covers: as big as the stock Kindle ones (215 x 325) when there is room, otherwise
-        -- as big as 2 rows allow under the Continue reading card. As many columns as fit.
+        -- Page 1 is the "home" page, like the stock Kindle: Continue reading card, one row of
+        -- covers, "Discover new titles online" and artwork. Later pages are all covers.
         local y = L.content_y
         L.col_gap = px(18)
         L.row_gap = px(14)
         L.below_h = px(6) + px(22)
-        self.show_card = self.continue_book ~= nil and not self.showing_collections and not self.collection
+        local browsing = not self.showing_collections and not self.collection
+        L.showcase = page == 1 and browsing and self.H > self.W
+        L.card = page == 1 and browsing and self.continue_book ~= nil
             and (self.tab == "all" or self.tab == self.continue_book.category)
-        if self.show_card then
+        if L.card then
             L.card_y = y + px(8)
             L.card_h = px(150)
             y = L.card_y + L.card_h + px(6)
         end
         L.grid_y = y + px(10)
-        local avail = L.bottom - L.pagenum_h - L.grid_y
-        local rows = (self.H > self.W) and 2 or 1
-        local cover_h = math.floor((avail + L.row_gap) / rows) - L.below_h - L.row_gap
-        cover_h = math.max(px(60), math.min(px(325), cover_h))
+        local stock_w, stock_h = px(215), px(325)
+        local rows, cover_h
+        if L.showcase then
+            rows = 1
+            -- leave room for the "Discover" lines under the covers
+            cover_h = math.min(stock_h, L.bottom - L.pagenum_h - px(150) - L.grid_y - L.below_h)
+        else
+            local avail = L.bottom - L.pagenum_h - L.grid_y
+            rows = math.floor((avail + L.row_gap) / (stock_h + L.below_h + L.row_gap))
+            rows = math.max(rows, (self.H > self.W) and 2 or 1)
+            cover_h = math.min(stock_h, math.floor((avail + L.row_gap) / rows) - L.below_h - L.row_gap)
+        end
+        cover_h = math.max(px(60), cover_h)
         local cover_w = math.floor(cover_h * 215 / 325 + 0.5)
-        local cols = math.floor((self.W - 2 * L.pad + L.col_gap) / (cover_w + L.col_gap))
-        cols = math.max(1, cols)
+        local cols = math.max(1, math.floor((self.W - 2 * L.pad + L.col_gap) / (cover_w + L.col_gap)))
         L.cols = cols
         L.cell_w = math.floor((self.W - 2 * L.pad - (cols - 1) * L.col_gap) / cols)
         L.cover_w = math.min(cover_w, L.cell_w)
         L.cover_h = math.floor(L.cover_w * 325 / 215 + 0.5)
         L.rows = rows
-        self.per_page = cols * rows
+        return L, cols * rows
     end
-    self.L = L
 end
 
 -- ------------------------------------------------------------------ paint
@@ -327,7 +360,8 @@ function HomeScreen:paintTo(bb, x, y)
     elseif self.view == "list" then
         self:paintList(bb)
     else
-        if self.show_card then self:paintCard(bb) end
+        if self.L.showcase then self:paintArt(bb) end
+        if self.L.card then self:paintCard(bb) end
         self:paintGrid(bb)
     end
     self:paintPageNumber(bb)
@@ -673,7 +707,7 @@ function HomeScreen:relativeDate(t)
 end
 
 function HomeScreen:pageItems()
-    local first = (self.page - 1) * self.per_page + 1
+    local first = self:pageStart(self.page)
     local last = math.min(#self.items, first + self.per_page - 1)
     local list = {}
     for i = first, last do table.insert(list, self.items[i]) end
@@ -802,6 +836,47 @@ function HomeScreen:paintEmpty(bb)
     tb:free()
 end
 
+--- Greyscale artwork along the bottom of page 1 (our own, not the stock Kindle tree).
+function HomeScreen:paintArt(bb)
+    local w = self.W
+    local h = math.floor(w * 300 / 758 + 0.5)
+    if not self.art then
+        self.art = ImageWidget:new{
+            file = PLUGIN_DIR .. "/art.svg",
+            width = w,
+            height = h,
+            alpha = true,
+            file_do_cache = false,
+        }
+    end
+    self.art:paintTo(bb, 0, self.H - h)
+end
+
+--- "Discover new titles online / > Tap Here" under the covers on page 1; opens the OPDS catalog.
+function HomeScreen:paintDiscover(bb, y)
+    local L = self.L
+    local f_big, f_tap = self:face(SANS, 28), self:face(SANS, 24)
+    local text_w = math.floor(self.W * 0.55)
+    local tb = TextBoxWidget:new{
+        text = _("Discover new titles online"),
+        face = f_big,
+        width = text_w,
+        fgcolor = C.black,
+        line_height = 0.15,
+    }
+    local tb_h = tb:getSize().h
+    tb:paintTo(bb, L.pad, y)
+    tb:free()
+    local ty = y + tb_h + self:px(10)
+    local _tw, th = self:measure(_("Tap Here"), f_tap)
+    local isz = self:px(24)
+    local icon = self:icon("next", 24)
+    icon:paintTo(bb, L.pad - self:px(4), ty + math.floor((th - isz) / 2))
+    local w = self:text(bb, _("Tap Here"), { face = f_tap, color = C.black, x = L.pad + isz + self:px(2), y = ty })
+    self:addHit(0, y - self:px(6), L.pad + isz + w + text_w / 2, ty + th + self:px(12) - y + self:px(6),
+        function() self:onStoreButton() end)
+end
+
 --- Page number under the last row, right-aligned like the stock Kindle ("1/3").
 --- Swipe left/right (or the page keys) to change page; tapping the number goes to the next page.
 function HomeScreen:paintPageNumber(bb)
@@ -824,10 +899,14 @@ function HomeScreen:paintPageNumber(bb)
     self:addHit(self.W - L.pad - tw - self:px(40), y, tw + L.pad + self:px(40), h, function()
         if self.page < self.pages then self:nextPage() elseif self.pages > 1 then
             self.page = 1
+            self:updateLayout()
             self:freeCovers()
             self:refresh("flashui")
         end
     end)
+    if L.showcase then
+        self:paintDiscover(bb, y + h + self:px(6))
+    end
     -- inside a collection: "‹ Name" on the same line takes you back to the list of collections
     if self.collection then
         local f = self:face(SANS_BOLD, 22)
@@ -979,18 +1058,20 @@ end
 function HomeScreen:setView(view)
     if self.view == view then return end
     -- keep the first visible item visible
-    local first = (self.page - 1) * self.per_page + 1
+    local first = self:pageStart(self.page)
     self.view = view
     self:saveState()
     self:freeCovers()
     self:applyFilter()
-    self.page = math.max(1, math.min(self.pages, math.ceil(first / self.per_page)))
+    self.page = math.max(1, math.min(self.pages, self:pageOf(first)))
+    self:updateLayout()
     self:refresh("flashui")
 end
 
 function HomeScreen:nextPage()
     if self.page < self.pages then
         self.page = self.page + 1
+        self:updateLayout()
         self:freeCovers()
         self:refresh("flashui")
     end
@@ -999,6 +1080,7 @@ end
 function HomeScreen:prevPage()
     if self.page > 1 then
         self.page = self.page - 1
+        self:updateLayout()
         self:freeCovers()
         self:refresh("flashui")
     end
@@ -1240,6 +1322,7 @@ function HomeScreen:onCloseWidget()
     if self.clock_tick then UIManager:unschedule(self.clock_tick) end
     if self.check_extraction then UIManager:unschedule(self.check_extraction) end
     self:freeCovers()
+    if self.art then self.art:free() self.art = nil end
     for _, icon in pairs(self.icons) do icon:free() end
     self.icons = {}
     if self.plugin and self.plugin.home == self then self.plugin.home = nil end
