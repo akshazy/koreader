@@ -281,42 +281,33 @@ function HomeScreen:computeLayout()
         local rows = math.floor((L.bottom - L.pagenum_h - L.list_y) / L.row_h)
         self.per_page = math.max(1, rows)
     else
-        -- Stock Kindle cover size: 3 across, about 215 x 325 on the Paperwhite.
+        -- Covers: as big as the stock Kindle ones (215 x 325) when there is room, otherwise
+        -- as big as 2 rows allow under the Continue reading card. As many columns as fit.
         local y = L.content_y
-        L.cols = 3
-        L.col_gap = px(28)
+        L.col_gap = px(18)
         L.row_gap = px(14)
         L.below_h = px(6) + px(22)
-        L.cell_w = math.floor((self.W - 2 * L.pad - (L.cols - 1) * L.col_gap) / L.cols)
-        local want_w = math.min(px(215), L.cell_w)
-        local want_h = math.floor(want_w * 325 / 215 + 0.5)
-        local row_h = want_h + L.below_h + L.row_gap
-        local function rowsFit(top)
-            return math.floor((L.bottom - L.pagenum_h - top + L.row_gap) / row_h)
-        end
-        -- The Continue reading card is shown only when it still leaves room for 2 rows of covers.
-        self.show_card = false
-        if self.continue_book ~= nil and not self.showing_collections and not self.collection
-                and (self.tab == "all" or self.tab == self.continue_book.category) then
-            local card_bottom = y + px(8) + px(150) + px(6)
-            if rowsFit(card_bottom) >= 2 then
-                self.show_card = true
-                L.card_y = y + px(8)
-                L.card_h = px(150)
-                y = L.card_y + L.card_h + px(6)
-            end
+        self.show_card = self.continue_book ~= nil and not self.showing_collections and not self.collection
+            and (self.tab == "all" or self.tab == self.continue_book.category)
+        if self.show_card then
+            L.card_y = y + px(8)
+            L.card_h = px(150)
+            y = L.card_y + L.card_h + px(6)
         end
         L.grid_y = y + px(10)
-        local rows = rowsFit(L.grid_y)
-        if rows < 1 then
-            -- not enough room (landscape): shrink the covers to fit one row
-            rows = 1
-            want_h = math.max(px(60), L.bottom - L.pagenum_h - L.grid_y - L.below_h)
-            want_w = math.min(L.cell_w, math.floor(want_h * 215 / 325))
-        end
-        L.cover_w, L.cover_h = want_w, want_h
+        local avail = L.bottom - L.pagenum_h - L.grid_y
+        local rows = (self.H > self.W) and 2 or 1
+        local cover_h = math.floor((avail + L.row_gap) / rows) - L.below_h - L.row_gap
+        cover_h = math.max(px(60), math.min(px(325), cover_h))
+        local cover_w = math.floor(cover_h * 215 / 325 + 0.5)
+        local cols = math.floor((self.W - 2 * L.pad + L.col_gap) / (cover_w + L.col_gap))
+        cols = math.max(1, cols)
+        L.cols = cols
+        L.cell_w = math.floor((self.W - 2 * L.pad - (cols - 1) * L.col_gap) / cols)
+        L.cover_w = math.min(cover_w, L.cell_w)
+        L.cover_h = math.floor(L.cover_w * 325 / 215 + 0.5)
         L.rows = rows
-        self.per_page = L.cols * rows
+        self.per_page = cols * rows
     end
     self.L = L
 end
