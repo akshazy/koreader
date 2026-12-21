@@ -71,7 +71,7 @@ local function grey(v)
 end
 local C = {
     white = grey(0xFF), black = grey(0x00), ink = grey(0x11), c22 = grey(0x22),
-    c33 = grey(0x33), c44 = grey(0x44), c55 = grey(0x55), c99 = grey(0x99),
+    c33 = grey(0x33), c44 = grey(0x44), c55 = grey(0x55), c88 = grey(0x88), c99 = grey(0x99),
     cbb = grey(0xBB), ccc = grey(0xCC), cdd = grey(0xDD), cee = grey(0xEE),
 }
 
@@ -260,21 +260,22 @@ end
 function HomeScreen:computeLayout()
     local px = function(v) return self:px(v) end
     local L = {}
-    L.status_h = px(40)
+    -- Bands, in Paperwhite 1 pixels. Sized for finger taps and E Ink legibility.
+    L.status_h = px(44)
     L.toolbar_y = L.status_h
-    L.toolbar_h = px(68)
+    L.toolbar_h = px(78)
     L.tabs_y = L.toolbar_y + L.toolbar_h
-    L.tabs_h = px(50)
+    L.tabs_h = px(62)
     L.sort_y = L.tabs_y + L.tabs_h
-    L.sort_h = px(56)
+    L.sort_h = px(70)
     L.content_y = L.sort_y + L.sort_h
-    L.pager_h = px(56)
+    L.pager_h = px(64)
     L.pager_y = self.H - L.pager_h
-    L.pad = px(24)
+    L.pad = px(22)
 
     if self.view == "list" then
-        L.list_y = L.content_y + self:lw(1)
-        L.row_h = px(98)
+        L.list_y = L.content_y + self:lw(2)
+        L.row_h = px(114)
         local rows = math.floor((L.pager_y - L.list_y) / L.row_h)
         self.per_page = math.max(1, rows)
     else
@@ -282,28 +283,27 @@ function HomeScreen:computeLayout()
         self.show_card = self.continue_book ~= nil and not self.showing_collections
             and not self.collection and (self.tab == "all" or self.tab == self.continue_book.category)
         if self.show_card then
-            L.card_y = y + px(2)
-            L.card_h = px(132)
+            L.card_y = y + px(8)
+            L.card_h = px(150)
             y = L.card_y + L.card_h
         end
-        L.heading_y = y + px(16)
-        L.heading_h = px(30)
-        L.grid_y = L.heading_y + L.heading_h + px(10)
+        L.heading_y = y + px(12)
+        L.heading_h = px(36)
+        L.grid_y = L.heading_y + L.heading_h + px(8)
         L.cols = 4
-        L.col_gap = px(20)
-        L.row_gap = px(16)
+        L.col_gap = px(18)
+        L.row_gap = px(12)
         L.cell_w = math.floor((self.W - 2 * L.pad - (L.cols - 1) * L.col_gap) / L.cols)
-        L.cover_w = math.min(px(158), L.cell_w)
-        L.cover_h = math.floor(L.cover_w * 230 / 158 + 0.5)
-        L.below_h = px(8) + px(16)
-        local avail = L.pager_y - px(8) - L.grid_y
-        local rows = math.floor((avail + L.row_gap) / (L.cover_h + L.below_h + L.row_gap))
-        if rows < 1 then
-            -- not enough room (landscape): shrink the covers to fit one row
-            rows = 1
-            L.cover_h = math.max(px(40), avail - L.below_h)
-            L.cover_w = math.floor(L.cover_h * 158 / 230)
-        end
+        L.below_h = px(6) + px(22)
+        local avail = L.pager_y - px(6) - L.grid_y
+        -- as many rows as fit at full cell width, but at least 2 (covers shrink to fit)
+        local full_w = L.cell_w
+        local full_h = math.floor(full_w * 230 / 158 + 0.5)
+        local rows = math.floor((avail + L.row_gap) / (full_h + L.below_h + L.row_gap))
+        rows = math.max(rows, (self.H > self.W) and 2 or 1)
+        local max_h = math.floor((avail + L.row_gap) / rows) - L.below_h - L.row_gap
+        L.cover_h = math.max(px(40), math.min(full_h, max_h))
+        L.cover_w = math.min(full_w, math.floor(L.cover_h * 158 / 230 + 0.5))
         L.rows = rows
         self.per_page = L.cols * rows
     end
@@ -337,12 +337,15 @@ function HomeScreen:paintTo(bb, x, y)
 end
 
 function HomeScreen:paintStatusBar(bb)
+    -- Black bar with white text, like the stock Kindle UI
     local L = self.L
     local h = L.status_h
-    local face = self:face(SANS_BOLD, 15)
-    local pad = self:px(20)
+    bb:paintRect(0, 0, self.W, h, C.black)
+    local face = self:face(SANS_BOLD, 18)
+    local pad = self:px(18)
     local name = G_reader_settings:readSetting("kindlehome_device_name") or _("My Kindle")
-    self:text(bb, name, { face = face, x = pad, y = 0, box_h = h, max_width = math.floor(self.W / 2) - pad - self:px(50) })
+    self:text(bb, name, { face = face, color = C.white, x = pad, y = 0, box_h = h,
+        max_width = math.floor(self.W / 2) - pad - self:px(60) })
     -- clock
     local twelve = G_reader_settings:isTrue("twelve_hour_clock")
     local clock
@@ -352,7 +355,7 @@ function HomeScreen:paintStatusBar(bb)
     else
         clock = os.date(twelve and "%I:%M %p" or "%H:%M"):gsub("^0", "")
     end
-    self:text(bb, clock, { face = face, x = 0, y = 0, box_w = self.W, box_h = h, align = "center" })
+    self:text(bb, clock, { face = face, color = C.white, x = 0, y = 0, box_w = self.W, box_h = h, align = "center" })
     -- battery
     local right = self.W - pad
     local powerd = Device.getPowerDevice and Device:getPowerDevice()
@@ -362,80 +365,78 @@ function HomeScreen:paintStatusBar(bb)
         charging = powerd:isCharging()
     end
     if cap then
-        local bw, bh = self:px(28), self:px(14)
-        local bx, by = right - bw, math.floor((h - bh) / 2)
-        local line = self:lw(1.5)
-        local body_w = self:px(24.25)
-        bb:paintBorder(bx, by, body_w, bh, line, C.ink)
-        bb:paintRect(bx + body_w + self:px(1), by + self:px(4.5), self:px(2.2), self:px(5), C.ink)
-        local inner = body_w - 2 * self:px(3)
+        local body_w, bh = self:px(30), self:px(17)
+        local nub_w = self:px(3)
+        local bx, by = right - body_w - nub_w, math.floor((h - bh) / 2)
+        local line = self:lw(2)
+        bb:paintBorder(bx, by, body_w, bh, line, C.white)
+        bb:paintRect(bx + body_w, by + self:px(5), nub_w, bh - 2 * self:px(5), C.white)
+        local inset = line + self:lw(1.5)
+        local inner = body_w - 2 * inset
         local fill = math.floor(inner * math.min(100, math.max(0, cap)) / 100 + 0.5)
         if fill > 0 then
-            bb:paintRect(bx + self:px(3), by + self:px(3), fill, bh - 2 * self:px(3), C.ink)
+            bb:paintRect(bx + inset, by + inset, fill, bh - 2 * inset, C.white)
         end
         if charging then
-            -- small white "+" over the fill
+            -- black "+" over the white fill
             local cx, cy = bx + math.floor(body_w / 2), by + math.floor(bh / 2)
-            local arm = self:px(3)
-            bb:paintRect(cx - arm, cy - self:lw(0.75), 2 * arm, self:lw(1.5), C.white)
-            bb:paintRect(cx - self:lw(0.75), cy - arm, self:lw(1.5), 2 * arm, C.white)
+            local arm = self:px(4)
+            local t = self:lw(2)
+            bb:paintRect(cx - arm, cy - math.floor(t / 2), 2 * arm, t, C.black)
+            bb:paintRect(cx - math.floor(t / 2), cy - arm, t, 2 * arm, C.black)
         end
-        local tw = self:measure(cap .. "%", face)
-        right = bx - self:px(6) - tw
-        self:text(bb, cap .. "%", { face = face, x = right, y = 0, box_h = h })
-        right = right - self:px(16)
+        local label = cap .. "%"
+        local tw = self:measure(label, face)
+        right = bx - self:px(8) - tw
+        self:text(bb, label, { face = face, color = C.white, x = right, y = 0, box_h = h })
+        right = right - self:px(18)
     end
     -- wifi
     local NetworkMgr = require("ui/network/manager")
     local wifi_on = NetworkMgr.isWifiOn and NetworkMgr:isWifiOn()
     if wifi_on then
         local connected = NetworkMgr.isConnected and NetworkMgr:isConnected()
-        local icon = self:icon(connected and "wifi" or "wifi_off", 20, 16)
+        local icon = self:icon(connected and "wifi" or "wifi_off", 25, 20)
         local isz = icon:getSize()
         icon:paintTo(bb, right - isz.w, math.floor((h - isz.h) / 2))
     end
-    bb:paintRect(0, h - self:lw(1), self.W, self:lw(1), C.cbb)
 end
 
 function HomeScreen:paintToolbar(bb)
+    -- Bold filled icons, no captions; each button is a full sixth of the width
     local L = self.L
     local y0, h = L.toolbar_y, L.toolbar_h
-    local pad = self:px(12)
     local buttons = {
-        { icon = "home", label = _("Home"), cb = function() self:onHomeButton() end },
-        { icon = "back", label = _("Back"), cb = function() self:onBackButton() end },
-        { icon = "light", label = _("Light"), cb = function() self:onLightButton() end },
-        { icon = "store", label = _("Store"), cb = function() self:onStoreButton() end },
-        { icon = "search", label = _("Search"), cb = function() self:onSearchButton() end },
-        { icon = "menu", label = _("Menu"), cb = function() self:onMenuButton() end },
+        { icon = "home", cb = function() self:onHomeButton() end },
+        { icon = "back", cb = function() self:onBackButton() end },
+        { icon = "light", cb = function() self:onLightButton() end },
+        { icon = "store", cb = function() self:onStoreButton() end },
+        { icon = "search", cb = function() self:onSearchButton() end },
+        { icon = "menu", cb = function() self:onMenuButton() end },
     }
-    local bw = (self.W - 2 * pad) / #buttons
-    local face = self:face(SANS, 12)
-    local _lw, label_h = self:measure("Hg", face)
-    local icon_sz = self:px(26)
-    local gap = self:px(5)
-    local content_h = icon_sz + gap + label_h
-    local top = y0 + math.floor((self:px(66) - content_h) / 2)
+    local bw = self.W / #buttons
+    local icon_sz = self:px(42)
+    local line = self:lw(3)
     for i, b in ipairs(buttons) do
-        local bx = math.floor(pad + (i - 1) * bw)
-        local w = math.floor(pad + i * bw) - bx
-        local icon = self:icon(b.icon, 26)
-        icon:paintTo(bb, bx + math.floor((w - icon_sz) / 2), top)
-        self:text(bb, b.label, { face = face, color = C.c22, x = bx, y = top + icon_sz + gap, box_w = w, align = "center" })
+        local bx = math.floor((i - 1) * bw)
+        local w = math.floor(i * bw) - bx
+        local icon = self:icon(b.icon, 42)
+        icon:paintTo(bb, bx + math.floor((w - icon_sz) / 2), y0 + math.floor((h - line - icon_sz) / 2))
         self:addHit(bx, y0, w, h, b.cb)
     end
-    bb:paintRect(0, y0 + h - self:lw(2), self.W, self:lw(2), C.ink)
+    bb:paintRect(0, y0 + h - line, self.W, line, C.black)
 end
 
 function HomeScreen:paintTabs(bb)
     local L = self.L
     local y0, h = L.tabs_y, L.tabs_h
-    local pad = self:px(14)
-    local bpad = self:px(12)
-    local face_on, face_off = self:face(SANS_BOLD, 16), self:face(SANS, 16)
+    local pad = self:px(8)
+    local bpad = self:px(10)
+    local face_on, face_off = self:face(SANS_BOLD, 20), self:face(SANS, 20)
     local widths, total = {}, 0
     for i, t in ipairs(TABS) do
-        local tw = self:measure(t.label, t.id == self.tab and face_on or face_off)
+        -- measure in bold so the row does not jump when the active tab changes
+        local tw = self:measure(t.label, face_on)
         widths[i] = tw + 2 * bpad
         total = total + widths[i]
     end
@@ -445,64 +446,76 @@ function HomeScreen:paintTabs(bb)
         local active = t.id == self.tab
         local bx = math.floor(x)
         self:text(bb, t.label, {
-            face = active and face_on or face_off, color = active and C.black or C.c44,
-            x = bx, y = y0, box_w = widths[i], box_h = h, align = "center",
+            face = active and face_on or face_off, color = active and C.black or C.c33,
+            x = bx, y = y0, box_w = widths[i], box_h = h - self:px(4), align = "center",
         })
         if active then
-            bb:paintRect(bx, y0 + h - self:px(4), widths[i], self:px(4), C.ink)
+            bb:paintRect(bx, y0 + h - self:px(6), widths[i], self:px(6), C.black)
         end
-        self:addHit(bx, y0, widths[i], h, function() self:setTab(t.id) end)
+        -- tap area spreads into the gaps so the whole row is touchable
+        local hx = math.floor(bx - gap / 2)
+        self:addHit(hx, y0, math.floor(widths[i] + gap), h, function() self:setTab(t.id) end)
         x = x + widths[i] + gap
     end
-    bb:paintRect(0, y0 + h - self:lw(1), self.W, self:lw(1), C.cbb)
+    bb:paintRect(0, y0 + h - self:lw(2), self.W, self:lw(2), C.c88)
 end
 
 function HomeScreen:paintSortRow(bb)
     local L = self.L
     local y0, h = L.sort_y, L.sort_h
     local x = L.pad
-    local face = self:face(SANS, 14)
-    local chip_face = self:face(SANS_BOLD, 14)
-    local w = self:text(bb, _("Sort by"), { face = face, color = C.c44, x = x, y = y0, box_h = h })
-    x = x + w + self:px(4) + self:px(8)
-    local chip_h = self:px(36)
+    local chip_face = self:face(SANS_BOLD, 17)
+    local line = self:lw(2)
+    local chip_h = self:px(48)
     local chip_y = y0 + math.floor((h - chip_h) / 2)
-    local line = self:lw(1.5)
-    for _, s in ipairs(SORTS) do
+    -- cover / list toggle on the right
+    local btn_w = self:px(56)
+    local tw = 2 * btn_w + 3 * line
+    local tx = self.W - L.pad - tw
+    -- sort buttons share the space left of the toggle
+    local avail = tx - self:px(14) - x
+    local gap = self:px(8)
+    local widths, total = {}, 0
+    for i, s in ipairs(SORTS) do
+        widths[i] = self:measure(s.label, chip_face) + 2 * self:px(12) + 2 * line
+        total = total + widths[i]
+    end
+    local extra = math.floor((avail - total - gap * (#SORTS - 1)) / #SORTS)
+    if extra < 0 then
+        -- too wide: shrink padding evenly
+        for i in ipairs(widths) do widths[i] = widths[i] + extra end
+    else
+        for i in ipairs(widths) do widths[i] = widths[i] + extra end
+    end
+    for i, s in ipairs(SORTS) do
         local active = s.id == self.sort_by
-        local tw = self:measure(s.label, chip_face)
-        local cw = tw + 2 * self:px(14) + 2 * line
-        local r = math.floor(chip_h / 2)
+        local cw = widths[i]
         if active then
-            bb:paintRoundedRect(x, chip_y, cw, chip_h, C.ink, r)
+            bb:paintRect(x, chip_y, cw, chip_h, C.black)
         else
-            bb:paintBorder(x, chip_y, cw, chip_h, line, C.ink, r, 1)
+            bb:paintBorder(x, chip_y, cw, chip_h, line, C.black)
         end
         self:text(bb, s.label, {
-            face = chip_face, color = active and C.white or C.ink,
-            x = x, y = chip_y, box_w = cw, box_h = chip_h, align = "center",
+            face = chip_face, color = active and C.white or C.black,
+            x = x, y = chip_y, box_w = cw, box_h = chip_h, align = "center", max_width = cw - 2 * line,
         })
         self:addHit(x, y0, cw, h, function() self:setSort(s.id) end)
-        x = x + cw + self:px(8)
+        x = x + cw + gap
     end
-    -- cover / list toggle
-    local btn_w, btn_h = self:px(44), self:px(36)
-    local tw = 2 * btn_w + 2 * line
-    local tx = self.W - L.pad - tw
-    local ty = y0 + math.floor((h - btn_h - 2 * line) / 2)
     local grid_on = self.view ~= "list"
-    bb:paintRect(tx + line + (grid_on and 0 or btn_w), ty + line, btn_w, btn_h, C.ink)
-    bb:paintBorder(tx, ty, tw, btn_h + 2 * line, line, C.ink, self:px(6))
-    local gi = self:icon(grid_on and "grid_on" or "grid_off", 20)
-    local li = self:icon(grid_on and "list_off" or "list_on", 20)
-    local isz = self:px(20)
-    gi:paintTo(bb, tx + line + math.floor((btn_w - isz) / 2), ty + line + math.floor((btn_h - isz) / 2))
-    li:paintTo(bb, tx + line + btn_w + math.floor((btn_w - isz) / 2), ty + line + math.floor((btn_h - isz) / 2))
+    bb:paintBorder(tx, chip_y, tw, chip_h, line, C.black)
+    bb:paintRect(tx + line + btn_w, chip_y, line, chip_h, C.black)
+    local on_x = grid_on and tx + line or tx + 2 * line + btn_w
+    bb:paintRect(on_x, chip_y + line, btn_w, chip_h - 2 * line, C.black)
+    local gi = self:icon(grid_on and "grid_on" or "grid_off", 24)
+    local li = self:icon(grid_on and "list_off" or "list_on", 24)
+    local isz = self:px(24)
+    local iy = chip_y + math.floor((chip_h - isz) / 2)
+    gi:paintTo(bb, tx + line + math.floor((btn_w - isz) / 2), iy)
+    li:paintTo(bb, tx + 2 * line + btn_w + math.floor((btn_w - isz) / 2), iy)
     self:addHit(tx, y0, btn_w + line, h, function() self:setView("grid") end)
-    self:addHit(tx + line + btn_w, y0, btn_w + line, h, function() self:setView("list") end)
-    if self.view == "list" then
-        bb:paintRect(0, y0 + h, self.W, self:lw(1), C.cdd)
-    end
+    self:addHit(tx + line + btn_w, y0, self.W - (tx + line + btn_w), h, function() self:setView("list") end)
+    bb:paintRect(0, y0 + h - self:lw(1), self.W, self:lw(1), C.cbb)
 end
 
 --- Book cover: the real cover thumbnail if the Cover browser has one, else a plain cover.
@@ -512,7 +525,7 @@ function HomeScreen:paintCover(bb, book, x, y, w, h)
         bb:paintRect(x, y, w, h, C.cee)
         local isz = img:getSize()
         img:paintTo(bb, x + math.floor((w - isz.w) / 2), y + math.floor((h - isz.h) / 2))
-        bb:paintBorder(x, y, w, h, self:lw(1), C.c22)
+        bb:paintBorder(x, y, w, h, self:lw(2), C.black)
     else
         Library.fillMeta(book)
         self:paintPlainCover(bb, x, y, w, h, book.title, book.authors)
@@ -522,15 +535,15 @@ end
 --- Plain cover, as in the mockup: grey card, inner frame, book icon, title, rule, author.
 function HomeScreen:paintPlainCover(bb, x, y, w, h, title, author)
     bb:paintRect(x, y, w, h, C.cee)
-    bb:paintBorder(x, y, w, h, self:lw(1), C.c22)
-    local inset = math.max(3, math.floor(w * 0.05 + 0.5))
-    bb:paintBorder(x + inset, y + inset, w - 2 * inset, h - 2 * inset, 1, C.c55)
+    bb:paintBorder(x, y, w, h, self:lw(2), C.black)
+    local inset = math.max(4, math.floor(w * 0.06 + 0.5))
+    bb:paintBorder(x + inset, y + inset, w - 2 * inset, h - 2 * inset, w >= 100 and 2 or 1, C.c55)
     local pad = math.floor(w * 0.12 + 0.5)
     local gap = math.max(2, math.floor(w * 0.05 + 0.5))
     local icon_sz = math.floor(w * 0.16 + 0.5)
     local inner_w = w - 2 * pad
-    local title_px = math.max(7, math.floor(w * 0.11 + 0.5))
-    local author_px = math.max(5, math.floor(w * 0.055 + 0.5))
+    local title_px = math.max(9, math.floor(w * 0.13 + 0.5))
+    local author_px = math.max(7, math.floor(w * 0.075 + 0.5))
     -- these are already real pixels: bypass self.S
     local title_face = Font:getFace(SERIF_BOLD, title_px * self.font_unscale)
     local author_face = Font:getFace(SANS, author_px * self.font_unscale)
@@ -561,7 +574,7 @@ function HomeScreen:paintPlainCover(bb, x, y, w, h, title, author)
     end
     local author_text = author and author ~= "" and author:upper() or nil
     local author_h = author_text and math.floor(author_px * 1.4) or 0
-    local total = icon_sz + gap + tb_h + gap + 1 + (author_text and (gap + author_h) or 0)
+    local total = icon_sz + gap + tb_h + gap + 2 + (author_text and (gap + author_h) or 0)
     local cy = y + math.floor((h - total) / 2)
     local cx = x + math.floor(w / 2)
     local icon = IconWidget:new{ file = ICON_DIR .. "book.svg", width = icon_sz, height = icon_sz, alpha = true }
@@ -572,10 +585,10 @@ function HomeScreen:paintPlainCover(bb, x, y, w, h, title, author)
     tb:free()
     cy = cy + tb_h + gap
     local rule_w = math.floor(w * 0.34)
-    bb:paintRect(cx - math.floor(rule_w / 2), cy, rule_w, 1, C.c55)
-    cy = cy + 1 + gap
+    bb:paintRect(cx - math.floor(rule_w / 2), cy, rule_w, 2, C.c55)
+    cy = cy + 2 + gap
     if author_text then
-        local tw = TextWidget:new{ text = author_text, face = author_face, fgcolor = C.c33, max_width = inner_w, padding = 0 }
+        local tw = TextWidget:new{ text = author_text, face = author_face, fgcolor = C.c22, max_width = inner_w, padding = 0 }
         local sz = tw:getSize()
         tw:paintTo(bb, cx - math.floor(sz.w / 2), cy)
         tw:free()
@@ -589,40 +602,40 @@ function HomeScreen:paintCard(bb)
     Library.fillProgress(b)
     local x, y, w, h = L.pad, L.card_y, self.W - 2 * L.pad, L.card_h
     bb:paintRect(x, y, w, h, C.cee)
-    bb:paintBorder(x, y, w, h, self:lw(1), C.ccc)
-    local padx = self:px(18)
-    local gap = self:px(18)
-    local cw, ch = self:px(72), self:px(106)
+    bb:paintBorder(x, y, w, h, self:lw(2), C.c99)
+    local padx = self:px(16)
+    local gap = self:px(16)
+    local cw, ch = self:px(88), self:px(128)
     local cover_x = x + padx
     self:paintCover(bb, b, cover_x, y + math.floor((h - ch) / 2), cw, ch)
-    -- Resume pill
-    local pill_face = self:face(SANS_BOLD, 15)
+    -- Resume: a solid black rectangle, big enough for a thumb
+    local pill_face = self:face(SANS_BOLD, 20)
     local ptw = self:measure(_("Resume"), pill_face)
-    local pw, ph = ptw + 2 * self:px(20), self:px(44)
+    local pw, ph = ptw + 2 * self:px(22), self:px(64)
     local pill_x = x + w - padx - pw
     local pill_y = y + math.floor((h - ph) / 2)
-    bb:paintRoundedRect(pill_x, pill_y, pw, ph, C.ink, math.floor(ph / 2))
+    bb:paintRect(pill_x, pill_y, pw, ph, C.black)
     self:text(bb, _("Resume"), { face = pill_face, color = C.white, x = pill_x, y = pill_y, box_w = pw, box_h = ph, align = "center" })
     -- text column
     local col_x = cover_x + cw + gap
     local col_w = pill_x - gap - col_x
-    local f_label, f_title, f_meta, f_page = self:face(SANS_BOLD, 13), self:face(SERIF_BOLD, 24), self:face(SANS, 14), self:face(SANS, 13)
+    local f_label, f_title, f_meta, f_page = self:face(SANS_BOLD, 15), self:face(SERIF_BOLD, 26), self:face(SANS, 16), self:face(SANS_BOLD, 15)
     local _w1, h1 = self:measure("Hg", f_label)
     local _w2, h2 = self:measure("Hg", f_title)
     local _w3, h3 = self:measure("Hg", f_meta)
     local _w4, h4 = self:measure("Hg", f_page)
-    local vgap = self:px(4)
+    local vgap = self:px(2)
     local total = h1 + vgap + h2 + vgap + h3 + self:px(6) + h4
     local cy = y + math.floor((h - total) / 2)
-    self:text(bb, _("Continue reading"), { face = f_label, color = C.c44, x = col_x, y = cy, max_width = col_w })
+    self:text(bb, _("Continue reading"), { face = f_label, color = C.c33, x = col_x, y = cy, max_width = col_w })
     cy = cy + h1 + vgap
-    self:text(bb, b.title, { face = f_title, color = C.ink, x = col_x, y = cy, max_width = col_w })
+    self:text(bb, b.title, { face = f_title, color = C.black, x = col_x, y = cy, max_width = col_w })
     cy = cy + h2 + vgap
     local meta = b.authors ~= "" and b.authors or b.filename
     if b.last_read then
         meta = meta .. " · " .. self:relativeDate(b.last_read)
     end
-    self:text(bb, meta, { face = f_meta, color = C.c33, x = col_x, y = cy, max_width = col_w })
+    self:text(bb, meta, { face = f_meta, color = C.c22, x = col_x, y = cy, max_width = col_w })
     cy = cy + h3 + self:px(6)
     local page_text
     if b.pages and b.pages > 0 then
@@ -631,16 +644,20 @@ function HomeScreen:paintCard(bb)
         page_text = string.format(_("%d%% read"), math.floor((b.percent or 0) * 100 + 0.5))
     end
     local ptw2 = self:measure(page_text, f_page)
-    self:text(bb, page_text, { face = f_page, color = C.c22, x = col_x + col_w - ptw2, y = cy })
     local bar_w = col_w - ptw2 - self:px(10)
-    local bar_h = self:px(6) + 2 * self:lw(1)
-    local bar_y = cy + math.floor((h4 - bar_h) / 2)
-    if bar_w > 10 then
+    if bar_w < self:px(40) then
+        -- narrow screen: text only
+        self:text(bb, page_text, { face = f_page, color = C.c22, x = col_x, y = cy, max_width = col_w })
+    else
+        self:text(bb, page_text, { face = f_page, color = C.c22, x = col_x + col_w - ptw2, y = cy })
+        local line = self:lw(2)
+        local bar_h = self:px(8) + 2 * line
+        local bar_y = cy + math.floor((h4 - bar_h) / 2)
         bb:paintRect(col_x, bar_y, bar_w, bar_h, C.white)
-        bb:paintBorder(col_x, bar_y, bar_w, bar_h, self:lw(1), C.ink)
-        local fill = math.floor((bar_w - 2) * math.min(1, b.percent or 0) + 0.5)
+        bb:paintBorder(col_x, bar_y, bar_w, bar_h, line, C.black)
+        local fill = math.floor((bar_w - 2 * line) * math.min(1, b.percent or 0) + 0.5)
         if fill > 0 then
-            bb:paintRect(col_x + self:lw(1), bar_y + self:lw(1), fill, bar_h - 2 * self:lw(1), C.ink)
+            bb:paintRect(col_x + line, bar_y + line, fill, bar_h - 2 * line, C.black)
         end
     end
     self:addHit(x, y, w, h, function() self:openBook(b) end, function() self:showBookMenu(b) end)
@@ -657,7 +674,7 @@ end
 
 function HomeScreen:paintHeading(bb)
     local L = self.L
-    local f_head, f_count = self:face(SERIF_BOLD, 22), self:face(SANS, 14)
+    local f_head, f_count = self:face(SERIF_BOLD, 26), self:face(SANS_BOLD, 16)
     local probe = TextWidget:new{ text = "Hg", face = f_head, padding = 0 }
     local bl = L.heading_y + probe:getBaseline()
     local head_h = probe:getSize().h
@@ -674,7 +691,7 @@ function HomeScreen:paintHeading(bb)
     count = count or (#self.items == 1 and _("1 item") or string.format(_("%d items"), #self.items))
     local cw = self:measure(count, f_count)
     self:text(bb, title, { face = f_head, color = C.ink, x = L.pad, bl = bl, max_width = self.W - 2 * L.pad - cw - self:px(16) })
-    self:text(bb, count, { face = f_count, color = C.c44, x = self.W - L.pad - cw, bl = bl })
+    self:text(bb, count, { face = f_count, color = C.c33, x = self.W - L.pad - cw, bl = bl })
     if self.collection then
         self:addHit(0, L.heading_y - self:px(8), self.W / 2, head_h + self:px(16), function()
             self.collection = nil
@@ -695,15 +712,15 @@ end
 
 function HomeScreen:paintGrid(bb)
     local L = self.L
-    local f_label = self:face(SANS_BOLD, 12)
+    local f_label = self:face(SANS_BOLD, 15)
     for i, item in ipairs(self:pageItems()) do
         local col = (i - 1) % L.cols
         local row = math.floor((i - 1) / L.cols)
         local cell_x = L.pad + col * (L.cell_w + L.col_gap)
         local cx = cell_x + math.floor((L.cell_w - L.cover_w) / 2)
         local cy = L.grid_y + row * (L.cover_h + L.below_h + L.row_gap)
-        local by = cy + L.cover_h + self:px(8)
-        local bh = self:px(16)
+        local by = cy + L.cover_h + self:px(6)
+        local bh = self:px(22)
         if item.is_collection then
             self:paintPlainCover(bb, cx, cy, L.cover_w, L.cover_h, item.name, nil)
             local label = item.count == 1 and _("1 book") or string.format(_("%d books"), item.count)
@@ -713,11 +730,11 @@ function HomeScreen:paintGrid(bb)
             self:paintCover(bb, item, cx, cy, L.cover_w, L.cover_h)
             local label, pct = Library.progressLabel(item)
             local lw = self:measure(label, f_label)
-            self:text(bb, label, { face = f_label, color = C.c22, x = cx + L.cover_w - lw, y = by, box_h = bh })
+            self:text(bb, label, { face = f_label, color = C.black, x = cx + L.cover_w - lw, y = by, box_h = bh })
             local bar_w = L.cover_w - lw - self:px(8)
-            local bar_h = self:px(4)
+            local bar_h = self:px(7)
             local bar_y = by + math.floor((bh - bar_h) / 2)
-            bb:paintRect(cx, bar_y, bar_w, bar_h, C.ccc)
+            bb:paintRect(cx, bar_y, bar_w, bar_h, C.cbb)
             local fill = math.floor(bar_w * pct / 100 + 0.5)
             if fill > 0 then bb:paintRect(cx, bar_y, fill, bar_h, C.ink) end
             self:addHit(cx, cy, L.cover_w, L.cover_h + L.below_h,
@@ -729,65 +746,67 @@ end
 function HomeScreen:paintList(bb)
     local L = self.L
     local f_title, f_author, f_small, f_badge, f_label =
-        self:face(SERIF_BOLD, 19), self:face(SANS, 14), self:face(SANS, 12), self:face(SANS_BOLD, 12), self:face(SANS_BOLD, 13)
+        self:face(SERIF_BOLD, 22), self:face(SANS, 17), self:face(SANS, 15), self:face(SANS_BOLD, 14), self:face(SANS_BOLD, 16)
     local _w, th = self:measure("Hg", f_title)
     local _w2, ah = self:measure("Hg", f_author)
     local _w3, sh = self:measure("Hg", f_small)
     local _w4, lh = self:measure("Hg", f_label)
-    local cw, ch = self:px(56), self:px(82)
-    local gap = self:px(18)
-    local kebab = self:px(44)
-    local right_w = self:px(112)
+    local cw, ch = self:px(66), self:px(96)
+    local gap = self:px(16)
+    local kebab = self:px(52)
+    local right_w = self:px(96)
+    local line = self:lw(2)
     for i, item in ipairs(self:pageItems()) do
         local y = L.list_y + (i - 1) * L.row_h
         local x = L.pad
-        local kx = self.W - L.pad - kebab
+        local kx = self.W - L.pad - kebab + self:px(10)
         local rx = kx - gap - right_w
         local col_x = x + cw + gap
         local col_w = rx - gap - col_x
         local badge_pad = self:px(6)
-        local badge_h = sh + 2 * self:lw(1) + 2 * self:px(1)
-        local total = th + self:px(3) + ah + self:px(3) + self:px(5) + badge_h
+        local badge_h = sh + 2 * line
+        local total = th + self:px(2) + ah + self:px(6) + badge_h
         local ty = y + math.floor((L.row_h - total) / 2)
         if item.is_collection then
             self:paintPlainCover(bb, x, y + math.floor((L.row_h - ch) / 2), cw, ch, item.name, nil)
-            self:text(bb, item.name, { face = f_title, x = col_x, y = ty, max_width = col_w })
+            self:text(bb, item.name, { face = f_title, color = C.black, x = col_x, y = ty, max_width = self.W - L.pad - col_x })
             local label = item.count == 1 and _("1 book") or string.format(_("%d books"), item.count)
-            self:text(bb, label, { face = f_author, color = C.c33, x = col_x, y = ty + th + self:px(3), max_width = col_w })
+            self:text(bb, label, { face = f_author, color = C.c22, x = col_x, y = ty + th + self:px(2), max_width = col_w })
             self:addHit(0, y, self.W, L.row_h, function() self:openCollection(item.coll) end)
         else
             Library.fillMeta(item)
             self:paintCover(bb, item, x, y + math.floor((L.row_h - ch) / 2), cw, ch)
-            self:text(bb, item.title, { face = f_title, x = col_x, y = ty, max_width = col_w })
-            local cy = ty + th + self:px(3)
+            self:text(bb, item.title, { face = f_title, color = C.black, x = col_x, y = ty, max_width = col_w })
+            local cy = ty + th + self:px(2)
             local by_text = item.authors ~= "" and item.authors or item.ext:upper()
-            self:text(bb, by_text, { face = f_author, color = C.c33, x = col_x, y = cy, max_width = col_w })
-            cy = cy + ah + self:px(3) + self:px(5)
+            self:text(bb, by_text, { face = f_author, color = C.c22, x = col_x, y = cy, max_width = col_w })
+            cy = cy + ah + self:px(6)
             local badge = CATEGORY_LABEL[item.category] or _("BOOK")
-            local bw = self:measure(badge, f_badge) + 2 * badge_pad + 2 * self:lw(1)
-            bb:paintBorder(col_x, cy, bw, badge_h, self:lw(1), C.c55)
-            self:text(bb, badge, { face = f_badge, color = C.c33, x = col_x, y = cy, box_w = bw, box_h = badge_h, align = "center" })
+            local bw = self:measure(badge, f_badge) + 2 * badge_pad + 2 * line
+            bb:paintBorder(col_x, cy, bw, badge_h, line, C.c33)
+            self:text(bb, badge, { face = f_badge, color = C.black, x = col_x, y = cy, box_w = bw, box_h = badge_h, align = "center" })
             self:text(bb, Library.metaLine(item, _), {
-                face = f_small, color = C.c33, x = col_x + bw + self:px(10), y = cy, box_h = badge_h,
+                face = f_small, color = C.c22, x = col_x + bw + self:px(10), y = cy, box_h = badge_h,
                 max_width = col_w - bw - self:px(10),
             })
             -- progress column
             local label, pct = Library.progressLabel(item)
-            local rtotal = lh + self:px(6) + self:px(4)
+            local bar_h = self:px(7)
+            local rtotal = lh + self:px(6) + bar_h
             local ry = y + math.floor((L.row_h - rtotal) / 2)
-            self:text(bb, label, { face = f_label, color = C.ink, x = rx, y = ry, box_w = right_w, align = "right" })
+            self:text(bb, label, { face = f_label, color = C.black, x = rx, y = ry, box_w = right_w, align = "right" })
             local bar_y = ry + lh + self:px(6)
-            bb:paintRect(rx, bar_y, right_w, self:px(4), C.ccc)
+            bb:paintRect(rx, bar_y, right_w, bar_h, C.cbb)
             local fill = math.floor(right_w * pct / 100 + 0.5)
-            if fill > 0 then bb:paintRect(rx, bar_y, fill, self:px(4), C.ink) end
+            if fill > 0 then bb:paintRect(rx, bar_y, fill, bar_h, C.black) end
             -- more options
-            local mi = self:icon("more", 22)
-            local msz = self:px(22)
+            local mi = self:icon("more", 30)
+            local msz = self:px(30)
             mi:paintTo(bb, kx + math.floor((kebab - msz) / 2), y + math.floor((L.row_h - msz) / 2))
             self:addHit(0, y, kx, L.row_h, function() self:openBook(item) end, function() self:showBookMenu(item) end)
-            self:addHit(kx, y, kebab + L.pad, L.row_h, function() self:showBookMenu(item) end)
+            self:addHit(kx, y, self.W - kx, L.row_h, function() self:showBookMenu(item) end)
         end
-        bb:paintRect(L.pad, y + L.row_h - self:lw(1), self.W - 2 * L.pad, self:lw(1), C.ccc)
+        bb:paintRect(L.pad, y + L.row_h - line, self.W - 2 * L.pad, line, C.cbb)
     end
 end
 
@@ -803,7 +822,7 @@ function HomeScreen:paintEmpty(bb)
     end
     local tb = TextBoxWidget:new{
         text = msg,
-        face = self:face(SANS, 16),
+        face = self:face(SANS, 19),
         width = self.W - 4 * L.pad,
         alignment = "center",
         fgcolor = C.c44,
@@ -816,23 +835,23 @@ end
 function HomeScreen:paintPager(bb)
     local L = self.L
     local y0, h = L.pager_y, L.pager_h
-    bb:paintRect(0, y0, self.W, self:lw(1), C.cbb)
-    local face = self:face(SANS_BOLD, 17)
+    bb:paintRect(0, y0, self.W, self:lw(2), C.c88)
+    local face = self:face(SANS_BOLD, 20)
     local label = string.format("%d / %d", self.page, self.pages)
     local tw = self:measure(label, face)
-    local btn = self:px(44)
-    local gap = self:px(28)
+    local btn = self:px(64)
+    local gap = self:px(30)
     local total = btn + gap + tw + gap + btn
     local x = math.floor((self.W - total) / 2)
-    local isz = self:px(20)
+    local isz = self:px(30)
     local can_prev, can_next = self.page > 1, self.page < self.pages
-    local pi = self:icon(can_prev and "prev" or "prev_off", 20)
+    local pi = self:icon(can_prev and "prev" or "prev_off", 30)
     pi:paintTo(bb, x + math.floor((btn - isz) / 2), y0 + math.floor((h - isz) / 2))
     self:addHit(0, y0, x + btn + math.floor(gap / 2), h, function() self:prevPage() end)
     x = x + btn + gap
     self:text(bb, label, { face = face, color = C.ink, x = x, y = y0, box_h = h })
     x = x + tw + gap
-    local ni = self:icon(can_next and "next" or "next_off", 20)
+    local ni = self:icon(can_next and "next" or "next_off", 30)
     ni:paintTo(bb, x + math.floor((btn - isz) / 2), y0 + math.floor((h - isz) / 2))
     self:addHit(x - math.floor(gap / 2), y0, self.W - x + math.floor(gap / 2), h, function() self:nextPage() end)
 end
