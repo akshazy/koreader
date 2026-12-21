@@ -854,26 +854,19 @@ end
 
 --- "Discover new titles online / > Tap Here" under the covers on page 1; opens the OPDS catalog.
 function HomeScreen:paintDiscover(bb, y)
+    -- TextWidget draws only the glyphs (TextBoxWidget would paint a white box over the artwork)
     local L = self.L
-    local f_big, f_tap = self:face(SANS, 28), self:face(SANS, 24)
-    local text_w = math.floor(self.W * 0.55)
-    local tb = TextBoxWidget:new{
-        text = _("Discover new titles online"),
-        face = f_big,
-        width = text_w,
-        fgcolor = C.black,
-        line_height = 0.15,
-    }
-    local tb_h = tb:getSize().h
-    tb:paintTo(bb, L.pad, y)
-    tb:free()
-    local ty = y + tb_h + self:px(10)
+    local f_big, f_tap = self:face(SANS, 21), self:face(SANS, 18)
+    local w1, h1 = self:text(bb, _("Discover new titles online"), {
+        face = f_big, color = C.black, x = L.pad, y = y, max_width = self.W - 2 * L.pad,
+    })
+    local ty = y + h1 + self:px(4)
     local _tw, th = self:measure(_("Tap Here"), f_tap)
-    local isz = self:px(24)
-    local icon = self:icon("next", 24)
-    icon:paintTo(bb, L.pad - self:px(4), ty + math.floor((th - isz) / 2))
-    local w = self:text(bb, _("Tap Here"), { face = f_tap, color = C.black, x = L.pad + isz + self:px(2), y = ty })
-    self:addHit(0, y - self:px(6), L.pad + isz + w + text_w / 2, ty + th + self:px(12) - y + self:px(6),
+    local isz = self:px(18)
+    local icon = self:icon("next", 18)
+    icon:paintTo(bb, L.pad - self:px(3), ty + math.floor((th - isz) / 2))
+    local w2 = self:text(bb, _("Tap Here"), { face = f_tap, color = C.black, x = L.pad + isz + self:px(2), y = ty })
+    self:addHit(0, y - self:px(6), L.pad + math.max(w1, isz + w2) + self:px(10), ty + th + self:px(12) - y,
         function() self:onStoreButton() end)
 end
 
